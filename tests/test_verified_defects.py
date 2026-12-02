@@ -340,7 +340,7 @@ class AuditHardeningTests(unittest.TestCase):
         self.assertFalse(any("04_Auto" in item and "piled at (0,0)" in item
                              for item in failures + warnings))
 
-    def test_typographic_punctuation_is_safe_but_foreign_text_is_flagged(self):
+    def test_typographic_punctuation_and_localized_captions_pass_s15(self):
         doc = ft.FigcraftDocument("typography")
         board = doc.create_frame("05_Typography", 1, 420.0, 320.0,
                                  fill=COLORS["bg"], clip=True)
@@ -353,13 +353,82 @@ class AuditHardeningTests(unittest.TestCase):
                             font_size=11.0, color=COLORS["text"])
         self.assertFalse([item for item in self.audit(doc)
                           if "S-15" in item])
-        # Build the non-English fixture from a code point so the test source
-        # itself stays plain English.
-        foreign = chr(0x653B) + " Reading"
-        doc.create_text("ForeignCaption", foreign, board,
+        # Non-English fixtures are built from escapes so the test source
+        # itself stays plain English. Meaningful localized captions pass the
+        # structural label check; only generic names fail it.
+        for index, caption in enumerate((
+            "Caf\u00e9 du matin \u2014 open",
+            "Z\u00fcrich \u00dcbersicht 12",
+            "\u65e5\u672c\u8a9e\u30c0\u30c3\u30b7\u30e5\u30dc\u30fc\u30c9",
+            chr(0x653B) + " Reading",
+        )):
+            doc.create_text("LocalCaption%d" % index, caption, board,
+                            font_size=11.0, color=COLORS["text"])
+        localized = self.audit(doc)
+        self.assertFalse([item for item in localized if "S-15" in item],
+                         localized)
+
+    def test_generic_names_still_fail_the_structural_label_check(self):
+        doc = ft.FigcraftDocument("generic-labels")
+        board = doc.create_frame("05_Generic", 1, 420.0, 320.0,
+                                 fill=COLORS["bg"], clip=True)
+        doc.create_frame("Untitled 2", board, 100.0, 40.0, x=60.0, y=60.0)
+        doc.create_text("CaptionGeneric", "text", board,
                         font_size=11.0, color=COLORS["text"])
-        self.assertTrue(any("S-15" in item and foreign in item
-                            for item in self.audit(doc)))
+        labels = [item for item in self.audit(doc) if "S-15" in item]
+        self.assertTrue(any("Untitled 2" in item for item in labels), labels)
+        self.assertTrue(any("'text'" in item for item in labels), labels)
+
+    def test_page_with_only_non_frame_children_reports_no_auditable_boards(self):
+        doc = ft.FigcraftDocument("no-boards")
+        doc.create_text("LooseCaption", "Loose descriptive label", 1,
+                        font_size=11.0, color=COLORS["text"])
+        failures = self.audit(doc)
+        self.assertTrue(any("no frame boards" in item and "coverage" in item
+                            for item in failures), failures)
+        self.assertEqual(audit_render.SUMMARY["boards"], 0)
+
+    def test_boards_beyond_the_audit_limit_are_reported_and_skipped(self):
+        doc = ft.FigcraftDocument("too-many-boards")
+        for index in range(3):
+            doc.create_frame("Board%d" % index, 1, 320.0, 240.0,
+                             fill=COLORS["bg"])
+        with mock.patch.object(audit_render, "MAX_BOARDS", 2):
+            failures = self.audit(doc)
+        self.assertTrue(any("were not audited" in item for item in failures),
+                        failures)
+        self.assertEqual(audit_render.SUMMARY["boards"], 2)
+        self.assertEqual(audit_render.SUMMARY["skipped"], 1)
+
+    def test_main_reports_incomplete_and_exits_nonzero_without_boards(self):
+        path = temp_figcraft()
+        self.addCleanup(lambda: os.path.exists(path) and os.remove(path))
+        with contextlib.redirect_stderr(io.StringIO()):
+            ft.FigcraftDocument("empty-doc").save(path)
+        with mock.patch.object(sys, "argv", ["audit_render.py", path]), \
+                contextlib.redirect_stdout(io.StringIO()) as output:
+            with self.assertRaises(SystemExit) as raised:
+                audit_render.main()
+        self.assertNotEqual(raised.exception.code, 0)
+        self.assertIn("INCOMPLETE", output.getvalue())
+
+    def test_main_rejects_unknown_page_name_actionably(self):
+        doc = ft.FigcraftDocument("one-page")
+        doc.create_frame("Board", 1, 320.0, 240.0, fill=COLORS["bg"])
+        path = temp_figcraft()
+        self.addCleanup(lambda: os.path.exists(path) and os.remove(path))
+        with contextlib.redirect_stderr(io.StringIO()):
+            doc.save(path)
+        with mock.patch.object(
+                sys, "argv",
+                ["audit_render.py", path, "--page-name", "No Such Page"]), \
+                contextlib.redirect_stdout(io.StringIO()) as output, \
+                contextlib.redirect_stderr(io.StringIO()) as errors:
+            with self.assertRaises(SystemExit) as raised:
+                audit_render.main()
+        self.assertNotEqual(raised.exception.code, 0)
+        self.assertIn("available pages", errors.getvalue())
+        self.assertNotIn("Traceback", errors.getvalue())
 
 
 class FrameExportAndHarnessTests(unittest.TestCase):

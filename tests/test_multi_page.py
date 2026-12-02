@@ -4,6 +4,7 @@ import os
 import sys
 import tempfile
 import unittest
+from contextlib import contextmanager
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -212,6 +213,52 @@ class TerminalPageSelectorTests(unittest.TestCase):
         # duplicate every screen under a page-named PNG.
         self.assertEqual([frame["name"] for frame in result["frames"]],
                          ["ArchiveBoard"])
+
+    def test_list_frames_projects_an_unexpanded_page(self):
+        # The live engine expands only the current page in inspect; a named
+        # non-first page arrives with no children. frames must then run the
+        # same read-only projection export uses.
+        term = agent_terminal.FigcraftTerminal(port=9999)
+        unexpanded = {"result": {"pages": [
+            {"id": 1, "name": "Main", "children": [
+                {"id": 10, "name": "MainBoard", "type": "FRAME",
+                 "x": 0, "y": 0, "width": 100, "height": 100}]},
+            {"id": 2, "name": "Archive", "children": []},
+        ]}}
+        projected = {"result": {"pages": [
+            {"id": 2, "name": "Archive", "children": [
+                {"id": 20, "name": "ArchiveBoard", "type": "FRAME",
+                 "x": 0, "y": 0, "width": 100, "height": 100}]},
+        ]}}
+
+        @contextmanager
+        def fake_projection(page_index=None, page_name=None):
+            self.assertEqual(page_name, "Archive")
+            yield True
+
+        with mock.patch.object(term, "send_rpc",
+                               side_effect=[unexpanded, projected]), \
+             mock.patch.object(term, "projected_page", fake_projection):
+            result = term.list_frames(page_name="Archive")
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["page_index"], 1)
+        self.assertEqual([frame["name"] for frame in result["frames"]],
+                         ["ArchiveBoard"])
+
+    def test_list_frames_reports_honestly_without_a_projection(self):
+        term = agent_terminal.FigcraftTerminal(port=9999)
+        unexpanded = {"result": {"pages": [
+            {"id": 1, "name": "Main", "children": [
+                {"id": 10, "name": "MainBoard", "type": "FRAME",
+                 "x": 0, "y": 0, "width": 100, "height": 100}]},
+            {"id": 2, "name": "Archive", "children": []},
+        ]}}
+        with mock.patch.object(term, "send_rpc", return_value=unexpanded), \
+             mock.patch.object(term, "projected_page",
+                               side_effect=RuntimeError("no active file")):
+            result = term.list_frames(page_name="Archive")
+        self.assertFalse(result["ok"])
+        self.assertIn("No screen-level frames", result["error"])
 
 
 if __name__ == "__main__":

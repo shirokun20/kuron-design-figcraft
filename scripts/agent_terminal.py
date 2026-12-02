@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-FigCraft Agent Terminal & Live Port Controller (kuron-design-figcraft 3.2.3)
+FigCraft Agent Terminal & Live Port Controller (kuron-design-figcraft 3.3.0)
 Cross-Agent / Harness-Compatible Bridge (Claude Code, Codex, Cursor, generic harnesses)
 
 Provides a dedicated process manager, live JSON-RPC socket bridge, and CLI terminal
@@ -41,7 +41,7 @@ STATE_SCOPE_ENV = "FIGCRAFT_INSTANCE"
 DEFAULT_APP_PATH = os.environ.get(
     "FIGCRAFT_APP", "/Applications/FigCraft.app/Contents/MacOS/FigCraft")
 DEFAULT_DESIGN_REL = os.environ.get("FIGCRAFT_DESIGN", "design/workbench.figcraft")
-HARNESS_VERSION = "3.2.3"
+HARNESS_VERSION = "3.3.0"
 HARNESS_NAME = "kuron-design-figcraft"
 
 # Cut-loop guards: no read/poll loop may run unbounded.
@@ -710,6 +710,21 @@ class FigcraftTerminal:
         inspect_res = self.send_rpc("document.inspect", {"depth": 1})
         page, selected = select_inspect_page(inspect_res, page_index, page_name)
         frames, debug = extract_frames(page if page is not None else inspect_res)
+        if ((page_index is not None or page_name is not None)
+                and page is not None and not frames):
+            # The live engine expands only the current page: a selected
+            # non-first page arrives by name with no children. Run the same
+            # read-only projection export uses; without an active file the
+            # honest error below stands.
+            try:
+                with self.projected_page(page_index, page_name):
+                    inspect_res = self.send_rpc("document.inspect",
+                                                {"depth": 1})
+                    page, _ = select_inspect_page(inspect_res, 0, page_name)
+                    frames, debug = extract_frames(
+                        page if page is not None else inspect_res)
+            except RuntimeError:
+                pass
         if not frames or (not inspect_res.get("ok", True) and inspect_res.get("error")):
             full_res = self.send_rpc("document.inspect")
             full_page, full_selected = select_inspect_page(

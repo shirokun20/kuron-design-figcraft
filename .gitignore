@@ -20,3 +20,6 @@ previews/
 
 # Local test output
 *.log
+
+# Local documentation
+/docs/

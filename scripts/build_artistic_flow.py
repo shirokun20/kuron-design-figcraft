@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-FigCraft Artistic Flow Generator — reference demo (kuron-design-figcraft 3.2.3).
+FigCraft Artistic Flow Generator — reference demo (kuron-design-figcraft 3.3.0).
 
 A token-driven, seven-screen reference flow used to exercise the shared
 AutoLayout engine. It is a bundled demo, not a project preset: values come
@@ -449,12 +449,12 @@ def build_full_flow(out_dir: str = None):
     bcard = doc.create_frame("ActiveBubbleCard", insp, 282.0, 370.0, fill=C["surface_card"], stroke=C["line_strong"], stroke_width=1.0, corner_radius=8.0, layout_mode="vertical", gap=10.0, padding=(12.0, 12.0, 12.0, 12.0), sizing_h="fill", sizing_v="hug")
     
     bcard_top = doc.create_frame("BCTop", bcard, 258.0, 20.0, layout_mode="horizontal", main_align="spaceBetween", cross_align="center", sizing_h="fill", sizing_v="hug")
-    doc.create_text("B2Id", "#2 · hlm 004", bcard_top, font_size=11.0, font_weight="Bold", font_family=FONTS["mono"], color=C["text"])
+    doc.create_text("B2Id", "#2 \u00b7 p004", bcard_top, font_size=11.0, font_weight="Bold", font_family=FONTS["mono"], color=C["text"])
     doc.build_badge("BdgActive", "ACTIVE", bcard_top, tone="cyan")
 
-    doc.create_text("LblAsli", "Teks Asli (Jepang)", bcard, font_size=10.0, font_weight="SemiBold", color=C["text_dim"])
-    box_asli = doc.create_frame("BoxAsli", bcard, 258.0, 36.0, fill=C["surface_2"], stroke=C["line"], corner_radius=6.0, layout_mode="horizontal", cross_align="center", padding=(0.0, 10.0, 0.0, 10.0), sizing_h="fill", sizing_v="fixed")
-    doc.create_text("ValAsli", "なんだって…", box_asli, font_size=14.0, font_weight="Bold", color=C["text"])
+    doc.create_text("LblSource", "Source Text (Japanese)", bcard, font_size=10.0, font_weight="SemiBold", color=C["text_dim"])
+    box_source = doc.create_frame("BoxSource", bcard, 258.0, 36.0, fill=C["surface_2"], stroke=C["line"], corner_radius=6.0, layout_mode="horizontal", cross_align="center", padding=(0.0, 10.0, 0.0, 10.0), sizing_h="fill", sizing_v="fixed")
+    doc.create_text("ValSource", "なんだって…", box_source, font_size=14.0, font_weight="Bold", color=C["text"])
 
     doc.create_text("ValRomaji", "nandatte…", bcard, font_size=11.0, color=C["text_muted"])
 
@@ -524,10 +524,10 @@ def build_full_flow(out_dir: str = None):
     
     cols = [
         ("C_ID", 45.0, "#", True),
-        ("C_PG", 55.0, "HLM", True),
-        ("C_ORIG", 220.0, "ASLI (JEPANG)", False),
-        ("C_TRANS", 320.0, "TERJEMAHAN (INDONESIA)", False),
-        ("C_FIT", 130.0, "FIT / KAPASITAS", False),
+        ("C_PG", 55.0, "PAGE", True),
+        ("C_ORIG", 220.0, "ORIGINAL (JA)", False),
+        ("C_TRANS", 320.0, "TRANSLATION (ID)", False),
+        ("C_FIT", 130.0, "FIT / CAPACITY", False),
         ("C_CONF", 120.0, "CONFIDENCE", True),
         ("C_STAT", 110.0, "STATUS", False),
         ("C_ACT", 80.0, "AKSI", False),

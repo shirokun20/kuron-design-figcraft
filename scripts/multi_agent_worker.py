@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-FigCraft Multi-Agent Concurrency Orchestrator (kuron-design-figcraft 3.2.3)
+FigCraft Multi-Agent Concurrency Orchestrator (kuron-design-figcraft 3.3.0)
 Demonstrates and manages concurrent multi-agent design workflows on a single .figcraft file.
 Compatible with Antigravity, Claude Code, Muse Code, and OMP.
 

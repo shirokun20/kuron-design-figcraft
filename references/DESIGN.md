@@ -1,6 +1,6 @@
 # DESIGN.md — Project Design Constitution (MANDATORY, single source of truth)
 
-> Contract: `design-contract/v1` · Compatible with `kuron-design-figcraft` 3.2.3
+> Contract: `design-contract/v1` · Compatible with `kuron-design-figcraft` 3.3.0
 >
 > **This file is a TEMPLATE + SPECIFICATION.** Every consuming project **MUST**
 > own a `DESIGN.md` at its project root. Copy this file, fill in the contract
@@ -235,7 +235,29 @@ project's decisions, but keep the sentinels and the required keys.
     "loading",
     "error",
     "success"
-  ]
+  ],
+  "content": {
+    "traffic_close": "#ff5f56",
+    "traffic_min": "#ffbd2e",
+    "traffic_max": "#27c93f",
+    "scrim": "#0a0a0d",
+    "paper": "#f8f8fc",
+    "paper_alt": "#e8e8f0",
+    "paper_2": "#e2e2ec",
+    "paper_3": "#dedee8",
+    "paper_4": "#e4e4ee",
+    "sheet": "#FFFFFF",
+    "ink_soft": "#111111",
+    "ink_panel": "#111118",
+    "window_outline": "#444455"
+  },
+  "lint": {
+    "contentAllow": [
+      "#ff5f56", "#ffbd2e", "#27c93f", "#0a0a0d",
+      "#f8f8fc", "#e8e8f0", "#e2e2ec", "#dedee8", "#e4e4ee",
+      "#FFFFFF", "#111111", "#111118", "#444455"
+    ]
+  }
 }
 ```
 <!-- design-contract:v1:end -->
@@ -258,6 +280,7 @@ project's decisions, but keep the sentinels and the required keys.
 | `tokens.component` | object | Component sizes/variants that reference semantic tokens. |
 | `a11y` | object | Contrast targets, touch target, focus, reduced motion, non-colour-only rules. |
 | `states` | array of strings | States the **project must design** (at least the eight in the example). |
+| `content`, `lint` | optional objects | Artwork colours (window chrome, paper/sheet surfaces) and the `lint.contentAllow` list naming artwork hexes the lint may ignore. Builders read `content` through `figcraft_tool.chrome()`, which falls back to semantic roles, so a valid manifest without `content` still builds. |
 
 ### Value shapes and resolver
 

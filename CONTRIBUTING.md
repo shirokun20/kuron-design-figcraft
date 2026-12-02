@@ -28,8 +28,9 @@ run a real trial, not only unit tests:
 2. **Real Live Edit:** change nodes, properties, and tokens while the session
    runs; check `diff --id`, `reload`, and file sync.
 3. **Real pixel audit:** `export-all` → open the PNG → run `audit_render.py` →
-   evaluate the six defect classes in `SKILL.md` §8.1 → fix → repeat to at least
-   three clean passes (maximum five).
+   evaluate the six defect classes in `references/live-editing-workflow.md`
+   §5.1 → fix → re-export and inspect after each visual change → iterate
+   while defects remain (at most five iterations per delivery).
 4. **Contract passes only if** no text escapes borders, there is no
    overlap/clipping, `clip: true` is set, sizing is consistent, duplicates keep
    their styling, and JSON matches the PNG.

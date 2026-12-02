@@ -159,9 +159,11 @@ That is what separates a living screen from a UI skin.
 - Design decisions are **measurable, decisive, and directly on the need** — no
   drawn-out aesthetic debate.
 - Time-box: brief ≤5 min → pick one direction → write `DESIGN.md` → components
-  first → build → verify 3–5x.
-- Guardrails remain absolute: zero private paths, zero secrets, green tests, and
-  the 3–5x PNG loop. Sharpness is not a licence to skip evidence.
+  first → build → verify (fresh PNG check per visual change, at most five
+  iterations per delivery).
+- Guardrails remain absolute: zero private paths, zero secrets, green tests,
+  and the visual verification loop. Sharpness is not a licence to skip
+  evidence.
 - Anti-Overthinking means cutting discussion that would not change a decision,
   not cutting visual verification.
 

@@ -85,7 +85,7 @@ Example manifest:
 
 ```bash
 python3 scripts/agent_terminal.py --port 9880 harness-info
-# => {"name": "kuron-design-figcraft", "version": "3.2.3", ...}
+# => {"name": "kuron-design-figcraft", "version": "3.3.0", ...}
 ```
 
 ---
@@ -114,8 +114,8 @@ Run this closed cycle:
 5. **Inspect the PNG pixel by pixel**
    - Open the PNG; check for clipped text, overlaps, clean contrast, and tidy
      `clip: true` corners.
-   - Repeat 2–5 until one full pass is clean (minimum 3 for a new screen,
-     maximum 5).
+   - Repeat 2–5 after each changed visual state until one pass is fully
+     clean, at most five iterations for one delivery.
 6. **Cleanup**
    - `stop` when the session is finished and no other agent uses that port.
 
@@ -162,8 +162,8 @@ Use single quotes around JSON in the shell so it is not reinterpreted.
 - **Stale session:** after headless edits outside the session, `reload --hard`
   or open another file then reopen the target before any visual claim.
 - **`DESIGN.md` changed:** treat it as a visual change — reload tokens,
-  `reload --soft` (or `--hard` if structure changed), then repeat the 3–5x loop.
-  Never claim using stale colours cached in the session.
+  `reload --soft` (or `--hard` if structure changed), then repeat the verify
+  loop. Never claim using stale colours cached in the session.
 
 ---
 
@@ -184,13 +184,14 @@ Check these in the **PNG**, not in JSON:
 6. **JSON differs from the real PNG** → trust the PNG: fix structure, `reload`,
    export again, look again.
 
-Exit gate remains: at least 3 full passes, at most 5. If defects remain, **do
-not ship** — keep fixing together with `Kuron Developer` until it is correct and
-on-target, per the skill motto.
+Exit gate remains: a fresh check after each changed visual state, at most 5
+iterations for one delivery. If defects remain, **do not ship** — keep fixing
+together with `Kuron Developer` until it is correct and on-target, per the
+skill motto.
 
 ---
 
 ## 6. One-Line Summary
 
 `status/start → harness-info → frames → generate/edit → reload/watch → diff →
-export/export-all → audit → inspect PNG (3–5x) → stop`.
+export/export-all → audit → inspect PNG (verify loop) → stop`.

@@ -99,19 +99,20 @@ so no screen is hollow. Details: `product-designer-2026.md`.
 
 ---
 
-## 4. Mandatory 3–5x Verification Loop
+## 4. Defect-Driven Verification Loop
 
 One pass is never enough — visual defects slip past lint (giant lines, text
-collisions, typos inside nodes). Every result MUST pass this cycle:
+collisions, typos inside nodes). Every visual change MUST pass this cycle:
 
 ```text
 Build → lint_design (0 warnings) → export PNG → inspect the PNG pixel by pixel
      → record every defect → fix → (back to Build)
 ```
 
-**Exit gate:** at least **3 full passes**; stop only on one fully clean pass
-(lint 0 + PNG matches intent). Maximum **5 passes** — if defects remain, stop,
-report them, do not ship.
+**Exit gate:** re-export and inspect after each changed visual state, and
+iterate while defects remain — at most five iterations for one delivery. Stop
+only on a fully clean pass (lint 0 + PNG matches intent). If defects remain
+after five, stop, report them, do not ship.
 
 | Excuse | Reality |
 |---|---|
@@ -164,9 +165,10 @@ Four assumptions proven wrong by render evidence — do not repeat them:
    `pages[0]` for the engine and restores the original file afterwards.
 5. **`open_file` is cached per path.** Headless edit then reopen the same path =
    stale. Force a reload: open another file first, then reopen the target.
-6. **Names carry meaning.** S-15 rejects empty, generic, or non-English node
-   names and captions; S-16 rejects card children that escape their parent or
-   cards padded far beyond their content. Both run on every page.
+6. **Names carry meaning.** S-15 rejects empty or generic node names and
+   captions in any script — it checks label structure, never the language;
+   S-16 rejects card children that escape their parent or cards padded far
+   beyond their content. Both run on every page.
 
 ---
 

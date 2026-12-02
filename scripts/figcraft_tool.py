@@ -26,6 +26,7 @@ if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
 from design_manifest import (  # noqa: E402
+    DesignManifestError,
     load_design,
     resolve,
     to_builder_tokens,
@@ -70,6 +71,49 @@ FULL_CIRCLE_EPSILON = 1e-3
 def get_tokens(theme: Optional[str] = None) -> Dict[str, Any]:
     """Return builder tokens resolved for an explicit theme."""
     return to_builder_tokens(DESIGN_DOC, theme or DESIGN_THEME)
+
+
+# Optional artwork colours (``content`` in DESIGN.md) and the semantic role
+# each falls back to. The manifest may omit ``content`` entirely — as the
+# bundled starter does — and existing projects still build, because every
+# fallback role is required by ``design_manifest.validate``.
+_CHROME_FALLBACK_ROLES = {
+    "traffic_close": "status-danger",
+    "traffic_min": "status-warn",
+    "traffic_max": "status-success",
+    "scrim": "bg",
+    "paper": "surface",
+    "paper_alt": "surface-2",
+    "paper_2": "surface-2",
+    "paper_3": "surface-2",
+    "paper_4": "surface-2",
+    "sheet": "raised",
+    "ink": "text",
+    "ink_soft": "text",
+    "ink_panel": "text",
+    "window_outline": "line-strong",
+}
+
+
+def chrome(key: str) -> Any:
+    """Return an optional artwork colour from the manifest ``content`` section.
+
+    A present value wins; otherwise the paired semantic role is used so a
+    valid manifest without ``content`` still builds. Unknown keys raise
+    ``DesignManifestError`` instead of ``KeyError`` so the failure stays
+    actionable.
+    """
+    value = CONTENT.get(key)
+    if isinstance(value, str) and value.strip():
+        return value
+    try:
+        role = _CHROME_FALLBACK_ROLES[key]
+    except KeyError:
+        raise DesignManifestError(
+            "Unknown artwork colour %r: add it to the manifest 'content' "
+            "section or to _CHROME_FALLBACK_ROLES." % (key,)
+        ) from None
+    return TOKENS["colors"][role]
 
 def hex_to_rgba(hex_str: str, alpha: float = 1.0) -> Dict[str, float]:
     """Convert hex color (#RRGGBB or #RRGGBBAA) to FigCraft RGBA float dict (0.0 - 1.0)."""
@@ -1332,7 +1376,7 @@ class FigcraftDocument:
         wrap = self.create_frame(name, parent_id, width, height,
                                  fill=None, sizing_h="fill", sizing_v="fill")
         scrim = self.create_frame("Scrim", wrap, width, height,
-                                 fill=CONTENT["scrim"], sizing_h="fill", sizing_v="fill")
+                                 fill=chrome("scrim"), sizing_h="fill", sizing_v="fill")
         self.doc["nodes"][str(scrim)]["fills"][0]["opacity"] = 0.6
         dw, dh = 480.0, 300.0
         card = self.create_frame("Dialog", wrap, dw, dh,
@@ -1351,7 +1395,7 @@ class FigcraftDocument:
                          font_weight="SemiBold",
                          font_family=TOKENS["typography"]["font_brand"],
                          color=TOKENS["colors"]["ink_primary"])
-        self.build_button("Btn_Tutup", "Close", head, variant="ghost", size="sm")
+        self.build_button("Btn_Close", "Close", head, variant="ghost", size="sm")
         dbody = self.create_frame("DialogBody", card, dw, 120.0,
                                   layout_mode="vertical", gap=6.0,
                                   padding=(8.0, 16.0, 8.0, 16.0),
@@ -1576,7 +1620,7 @@ class FigcraftDocument:
         elif variant == "danger":
             bg = TOKENS["colors"]["danger"]
             stroke = None
-            text_color = CONTENT["sheet"]
+            text_color = chrome("sheet")
             font_weight = "SemiBold"
         elif variant == "ghost":
             bg = None
@@ -1734,9 +1778,9 @@ class FigcraftDocument:
             sizing_h="hug",
             sizing_v="fixed"
         )
-        self.create_ellipse("close", traffic_id, 12.0, CONTENT["traffic_close"])
-        self.create_ellipse("minimize", traffic_id, 12.0, CONTENT["traffic_min"])
-        self.create_ellipse("maximize", traffic_id, 12.0, CONTENT["traffic_max"])
+        self.create_ellipse("close", traffic_id, 12.0, chrome("traffic_close"))
+        self.create_ellipse("minimize", traffic_id, 12.0, chrome("traffic_min"))
+        self.create_ellipse("maximize", traffic_id, 12.0, chrome("traffic_max"))
 
         # Centered title
         self.create_text(
@@ -2017,25 +2061,25 @@ def build_workbench_screen(doc: FigcraftDocument, x: float = 40.0, y: float = 40
         parent_id=center_canvas,
         width=520.0,
         height=740.0,
-        fill=CONTENT["paper"],
-        stroke=CONTENT["window_outline"],
+        fill=chrome("paper"),
+        stroke=chrome("window_outline"),
         stroke_width=2.0,
         corner_radius=4.0,
         clip=True
     )
     
     # Manga comic panels inside page
-    doc.create_rect("PanelTop", manga_page, 480.0, 220.0, fill=CONTENT["paper_alt"], stroke=CONTENT["ink_panel"], stroke_width=2.0, x=20.0, y=20.0)
-    doc.create_rect("PanelMidLeft", manga_page, 230.0, 240.0, fill=CONTENT["paper_2"], stroke=CONTENT["ink_panel"], stroke_width=2.0, x=20.0, y=250.0)
-    doc.create_rect("PanelMidRight", manga_page, 240.0, 240.0, fill=CONTENT["paper_3"], stroke=CONTENT["ink_panel"], stroke_width=2.0, x=260.0, y=250.0)
-    doc.create_rect("PanelBottom", manga_page, 480.0, 210.0, fill=CONTENT["paper_4"], stroke=CONTENT["ink_panel"], stroke_width=2.0, x=20.0, y=500.0)
+    doc.create_rect("PanelTop", manga_page, 480.0, 220.0, fill=chrome("paper_alt"), stroke=chrome("ink_panel"), stroke_width=2.0, x=20.0, y=20.0)
+    doc.create_rect("PanelMidLeft", manga_page, 230.0, 240.0, fill=chrome("paper_2"), stroke=chrome("ink_panel"), stroke_width=2.0, x=20.0, y=250.0)
+    doc.create_rect("PanelMidRight", manga_page, 240.0, 240.0, fill=chrome("paper_3"), stroke=chrome("ink_panel"), stroke_width=2.0, x=260.0, y=250.0)
+    doc.create_rect("PanelBottom", manga_page, 480.0, 210.0, fill=chrome("paper_4"), stroke=chrome("ink_panel"), stroke_width=2.0, x=20.0, y=500.0)
 
     # Active Detected Speech Bubbles (Highlighted in Coral)
-    bubble1 = doc.create_frame("Bubble_01", manga_page, 140.0, 90.0, x=50.0, y=60.0, fill=CONTENT["sheet"], stroke=TOKENS["colors"]["action-primary"], stroke_width=2.0, corner_radius=20.0)
-    doc.create_text("Txt1", "What?! Is it really them…", bubble1, font_size=11.0, font_weight="Bold", color=CONTENT["ink_soft"], x=12.0, y=14.0, width=116.0, height=60.0)
+    bubble1 = doc.create_frame("Bubble_01", manga_page, 140.0, 90.0, x=50.0, y=60.0, fill=chrome("sheet"), stroke=TOKENS["colors"]["action-primary"], stroke_width=2.0, corner_radius=20.0)
+    doc.create_text("Txt1", "What?! Is it really them…", bubble1, font_size=11.0, font_weight="Bold", color=chrome("ink_soft"), x=12.0, y=14.0, width=116.0, height=60.0)
     
-    bubble2 = doc.create_frame("Bubble_02", manga_page, 130.0, 80.0, x=330.0, y=270.0, fill=CONTENT["sheet"], stroke=TOKENS["colors"]["action-primary"], stroke_width=2.0, corner_radius=18.0)
-    doc.create_text("Txt2", "嘘じゃない。この目で見た。", bubble2, font_size=11.0, font_weight="Bold", color=CONTENT["ink_soft"], x=12.0, y=14.0, width=106.0, height=52.0)
+    bubble2 = doc.create_frame("Bubble_02", manga_page, 130.0, 80.0, x=330.0, y=270.0, fill=chrome("sheet"), stroke=TOKENS["colors"]["action-primary"], stroke_width=2.0, corner_radius=18.0)
+    doc.create_text("Txt2", "嘘じゃない。この目で見た。", bubble2, font_size=11.0, font_weight="Bold", color=chrome("ink_soft"), x=12.0, y=14.0, width=106.0, height=52.0)
 
     # RIGHT INSPECTOR (268px): Translation cards & Fit bar
     right_inspector = doc.create_frame(
@@ -2055,7 +2099,7 @@ def build_workbench_screen(doc: FigcraftDocument, x: float = 40.0, y: float = 40
 
     # Original Japanese Card
     card_orig = doc.create_frame("CardOriginal", right_inspector, 236.0, 90.0, fill=TOKENS["colors"]["surface_card"], stroke=TOKENS["colors"]["border"], corner_radius=TOKENS["radii"]["control"], layout_mode="vertical", gap=6.0, padding=(10.0, 12.0, 10.0, 12.0), sizing_h="fill", sizing_v="hug")
-    doc.create_text("LblOrig", "ASLI (JA)", card_orig, font_size=10.0, font_weight="Bold", color=TOKENS["colors"]["ink_muted"])
+    doc.create_text("LblOrig", "ORIGINAL (JA)", card_orig, font_size=10.0, font_weight="Bold", color=TOKENS["colors"]["ink_muted"])
     doc.create_text("ValOrig", "What?! Is it really them…", card_orig, font_size=12.0, color=TOKENS["colors"]["ink_primary"])
 
     # Indonesian Translation Card
@@ -2125,7 +2169,7 @@ def build_tokens_screen(doc: FigcraftDocument, x: float = 1360.0, y: float = 40.
     doc.build_badge("BdgOk", "VERIFIED", comp_row, tone="ok")
 
     # Typography Scale
-    doc.create_text("TypeSecTitle", "03 / TATA TIPOGRAFI", frame_id, font_size=13.0, font_weight="Bold", color=TOKENS["colors"]["ink_primary"])
+    doc.create_text("TypeSecTitle", "03 / TYPOGRAPHY", frame_id, font_size=13.0, font_weight="Bold", color=TOKENS["colors"]["ink_primary"])
     type_box = doc.create_frame("TypeBox", frame_id, 1200.0, 180.0, fill=TOKENS["colors"]["surface_2"], stroke=TOKENS["colors"]["border"], corner_radius=8.0, layout_mode="vertical", gap=12.0, padding=(16.0, 24.0, 16.0, 24.0), sizing_h="fill", sizing_v="hug")
     doc.create_text("T1", "Space Grotesk Bold 20pt — Heading and project identity", type_box, font_size=20.0, font_weight="Bold", font_family="Space Grotesk", color=TOKENS["colors"]["ink_primary"])
     doc.create_text("T2", "Inter Medium 13pt — UI labels, buttons, and instruction text", type_box, font_size=13.0, font_weight="Medium", font_family="Inter", color=TOKENS["colors"]["ink_secondary"])
@@ -2135,7 +2179,7 @@ def build_tokens_screen(doc: FigcraftDocument, x: float = 1360.0, y: float = 40.
 
 
 # ---------------------------------------------------------------------------
-# QUIET-WORKBENCH LINTER (murni: tanpa I/O, warn-only)
+# QUIET-WORKBENCH LINTER (pure: no I/O, warn-only)
 # ---------------------------------------------------------------------------
 # ---------------------------------------------------------------------------
 # LINTER CONFIG — loaded from DESIGN.md, never frozen in code

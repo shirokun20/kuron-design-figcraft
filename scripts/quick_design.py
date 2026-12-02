@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""FigCraft QuickDesign — token-driven rapid UI generator (3.2.3).
+"""FigCraft QuickDesign — token-driven rapid UI generator (3.3.0).
 
 Every colour, font size, spacing step, component size, and microcopy string is
 resolved from the project's ``DESIGN.md`` through ``design_manifest.py``. The
@@ -16,28 +16,36 @@ All network operations use timeouts; the preview worker is always terminated.
 """
 
 import argparse
+import json
 import os
 import sys
+import zipfile
 from typing import Any, Dict, List, Optional
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import figcraft_tool as ft  # noqa: E402
 from design_manifest import STYLE_DIRECTIONS, DesignManifestError  # noqa: E402
-from figcraft_tool import (  # noqa: E402
-    COMPONENT,
-    CONTENT,
-    DESIGN_DOC,
-    FONTS,
-    GEOMETRY,
-    SPACE,
-    TYPE,
-    TOKENS,
-    FigcraftClient,
-    FigcraftDocument,
-    get_tokens,
-    lint_design,
-)
+try:
+    import figcraft_tool as ft  # noqa: E402
+    from figcraft_tool import (  # noqa: E402
+        COMPONENT,
+        CONTENT,
+        DESIGN_DOC,
+        FONTS,
+        GEOMETRY,
+        SPACE,
+        TYPE,
+        TOKENS,
+        FigcraftClient,
+        FigcraftDocument,
+        get_tokens,
+        lint_design,
+    )
+except DesignManifestError as _manifest_exc:
+    # Fail closed with a corrective instruction, never a traceback: the
+    # message already names the missing file and how to create it.
+    print("Error: %s" % _manifest_exc, file=sys.stderr)
+    raise SystemExit(2)
 
 STYLE = DESIGN_DOC["style_direction"]
 LOCALE = DESIGN_DOC["locale"]
@@ -781,7 +789,18 @@ def generate_screen_from_components(doc: FigcraftDocument, screen_id: int,
         ("Card", "ReusedCard"),
     ):
         source = ft.find_or_reuse_component(doc, template, parent_id=components_board)
-        if source is not None:
+        if source is None:
+            continue
+        if template == "BtnPrimary":
+            # The header already carries this screen's single primary action,
+            # so the reused primary specimen is refined to the default surface
+            # (copy, then refine — the library template is never mutated).
+            node_id = doc.component_first(
+                source, strip, name=label,
+                overrides={"fills": ft.make_solid_fill(colors["surface-2"])})
+            retarget_duplicate_label(doc, node_id, text("submit"),
+                                     colors["text"])
+        else:
             doc.duplicate_node(source, parent_id=strip, name=label)
     # A fill spacer pushes real content to the bottom of the screen so the
     # whole board is utilised rather than leaving a hollow lower half.
@@ -1088,7 +1107,10 @@ def export_preview(output_path: str, port: int = 9880,
     binary, failed launch, bad RPC, failed export — ends with an honest status
     line. A process started here is always stopped and the socket always
     closed, so no child or connection is leaked. ``page_index`` / ``page_name``
-    select the page whose first board is exported.
+    select the page whose first board is exported: a non-first page is
+    exported through a read-only single-page projection, because the live
+    engine only expands the current page. The source file is never rewritten
+    and the temporary projection is always removed.
     """
     out_base, _ = os.path.splitext(output_path)
     preview_png = out_base + "_preview.png"
@@ -1101,23 +1123,52 @@ def export_preview(output_path: str, port: int = 9880,
               "rendered." % app_bin)
         return False
 
-    from agent_terminal import FigcraftTerminal  # lazy, stdlib-only sibling
+    from agent_terminal import (FigcraftTerminal, project_page,  # lazy sibling
+                                resolve_document_page_id)
+
+    # Resolve the requested page from the local archive first, while the
+    # failure is still cheap and its message names the available pages.
+    open_path = abs_fig
+    select_index, select_name = page_index, page_name
+    projection_path: Optional[str] = None
+    if page_name is not None or (page_index or 0) != 0:
+        try:
+            with zipfile.ZipFile(abs_fig) as archive:
+                document = json.load(archive.open("document.json"))
+            target_id = resolve_document_page_id(document, page_index, page_name)
+            first_id = resolve_document_page_id(document)
+        except (OSError, ValueError, KeyError,
+                zipfile.BadZipFile) as exc:
+            print("Preview not generated: %s" % exc)
+            return False
+        if target_id != first_id:
+            try:
+                projection_path, _ = project_page(abs_fig, page_index, page_name)
+            except (OSError, ValueError) as exc:
+                print("Preview not generated: %s" % exc)
+                return False
+            open_path = projection_path
+            select_index, select_name = 0, None
 
     term = FigcraftTerminal(port=port)
     started = False
     if term.is_port_listening():
         # Reuse an existing bridge, but make sure it shows THIS document.
-        opened = term.open_file(abs_fig)
+        opened = term.open_file(open_path)
         if not opened.get("ok"):
             print("Preview not generated: %s"
                   % opened.get("error", "could not open the generated file"))
+            if projection_path is not None:
+                _remove_projection(projection_path)
             return False
     else:
-        launch = term.start_server(file_path=abs_fig, wait_ready=True)
+        launch = term.start_server(file_path=open_path, wait_ready=True)
         if not launch.get("ok"):
             term.stop_server()  # a process may have been spawned before the timeout
             print("Preview not generated: %s"
                   % launch.get("error", "could not start FigCraft"))
+            if projection_path is not None:
+                _remove_projection(projection_path)
             return False
         started = True
 
@@ -1126,8 +1177,8 @@ def export_preview(output_path: str, port: int = 9880,
     try:
         if client.connect(timeout=2.0):
             info = client.document_inspect()
-            page = select_inspect_page(info, page_index=page_index,
-                                       page_name=page_name)
+            page = select_inspect_page(info, page_index=select_index,
+                                       page_name=select_name)
             children = page.get("children", []) if page else []
             node_id = children[0].get("id") if children else None
             if node_id:
@@ -1139,12 +1190,27 @@ def export_preview(output_path: str, port: int = 9880,
         client.close()
         if started:
             term.stop_server()
+        elif projection_path is not None:
+            try:
+                term.open_file(abs_fig)  # leave a reused bridge as found
+            except Exception:
+                pass
+        if projection_path is not None:
+            _remove_projection(projection_path)
     if rendered:
         print("Preview exported: %s" % preview_png)
     else:
         print("Preview not generated: no frame was exported; open the .figcraft "
               "file in FigCraft to inspect it.")
     return rendered
+
+
+def _remove_projection(path: str) -> None:
+    """Delete a temporary page projection, ignoring cleanup races."""
+    try:
+        os.remove(path)
+    except OSError:
+        pass
 
 
 def main() -> None:
@@ -1155,8 +1221,11 @@ def main() -> None:
     parser.add_argument("-p", "--preset",
                         choices=["workbench", "dashboard", "ledger", "drawer",
                                  "three-board", "three-pages"],
-                        default="workbench",
-                        help="Template preset (three-pages = 00/01/02 on dedicated pages)")
+                        default=None,
+                        help="Template preset (three-pages = 00/01/02 on dedicated "
+                             "pages). An explicit preset always wins over prompt "
+                             "keywords; omitted, keywords select and the default "
+                             "is workbench")
     parser.add_argument("--generate", choices=["components", "screen", "form"],
                         help="Live Generate artifact to build inside the document")
     parser.add_argument("--style", choices=sorted(STYLE_DIRECTIONS),
@@ -1182,18 +1251,22 @@ def main() -> None:
         doc = generate_live(selected, args.prompt or text("screen"),
                             style=args.style, theme=args.theme)
     else:
-        prompt = args.prompt.lower()
         selected = args.preset
-        if "board" in prompt or "foundation" in prompt or "design system" in prompt:
-            selected = "three-board"
-        elif "dash" in prompt or "project" in prompt or "card" in prompt:
-            selected = "dashboard"
-        elif "ledger" in prompt or "table" in prompt or "review" in prompt:
-            selected = "ledger"
-        elif "drawer" in prompt or "sheet" in prompt or "mobile" in prompt:
-            selected = "drawer"
-        elif "workbench" in prompt or "editor" in prompt:
+        if selected is None:
+            # No explicit preset: infer from prompt keywords, defaulting to
+            # the workbench. An explicit -p/--preset always wins over these.
+            prompt = args.prompt.lower()
             selected = "workbench"
+            if "board" in prompt or "foundation" in prompt or "design system" in prompt:
+                selected = "three-board"
+            elif "dash" in prompt or "project" in prompt or "card" in prompt:
+                selected = "dashboard"
+            elif "ledger" in prompt or "table" in prompt or "review" in prompt:
+                selected = "ledger"
+            elif "drawer" in prompt or "sheet" in prompt or "mobile" in prompt:
+                selected = "drawer"
+            elif "workbench" in prompt or "editor" in prompt:
+                selected = "workbench"
         print("\n[QuickDesign] Generating: %s (style=%s)" % (selected.upper(), STYLE))
         use_theme(args.theme)
         doc = generate_preset(selected, args.prompt or text("app_name"),

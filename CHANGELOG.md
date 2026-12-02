@@ -3,6 +3,59 @@
 One version for the whole package: `VERSION`, the `SKILL.md` frontmatter, and
 `HARNESS_VERSION` are always identical.
 
+## 3.3.0 — First-run generation and safer installation
+
+- **Explicit preset wins:** `quick_design.py -p/--preset` now always selects
+  the given preset; prompt-keyword inference only applies when the flag is
+  omitted (still defaulting to `workbench`). A conflicting brief such as
+  `three-page design system -p three-pages` yields `00_Foundations`,
+  `01_Components`, `02_Screens` in order.
+- **Actionable manifest failures:** a missing or invalid `DESIGN.md` now
+  prints the corrective instruction to stderr and exits 2 instead of dumping
+  a traceback.
+- **Optional artwork chrome:** builders resolve the manifest `content`
+  section through `figcraft_tool.chrome()`, falling back to validated
+  semantic roles, so existing manifests without `content` still build. The
+  bundled starter now ships `content` and matching `lint.contentAllow` values.
+- **Single primary per demo screen:** the `02_Screens` reuse strip refines the
+  duplicated primary template to the default surface (copy, then refine), so
+  the canonical three-page demo reports zero `[lint]` warnings.
+- **Safe installation:** `install.sh` stages the package beside `DEST` and
+  verifies the stage (version lock, harness manifest, starter smoke
+  generation) before promoting it; the previous installation is kept aside
+  and restored on failure, and unrecognized directories are refused. New
+  `--harness claude-code|codex` shortcut (mutually exclusive with `DEST`),
+  `--dry-run` without mutations, and a short smoke check instead of the full
+  suite. New `scripts/init_design.py` creates the project `DESIGN.md`
+  exclusively and never overwrites an existing contract. The README quick
+  start runs from the consuming project against the installed skill path.
+- **Truthful audit output:** rule S-15 is a language-agnostic structure check
+  (generic names fail; accented and non-Latin captions pass) and no longer
+  claims English verification. The audit reports audited scope and counts, ends
+  `INCOMPLETE` (exit 2) when zero boards were covered or the board limit is
+  exceeded, and marks every result as document-data only — visual PNG review
+  stays separate. Unknown page selectors fail with the available pages.
+- **`--preview` reaches every page:** `export_preview` routes a non-first page
+  through the existing read-only single-page projection, so `--page-name
+  02_Screens` exports the requested screen instead of an empty inspect result.
+  The source file is never rewritten and the projection is always removed.
+- **Relevance and shorter instructions:** `SKILL.md` is 248 lines and starts
+  from the brief (audience, task, outcome, artifact), maps it to screens,
+  domain copy, data, and states before building, and confines the workbench
+  preset to translation-workbench-like consoles. The fixed minimum pass
+  count is replaced by a fresh visual check per changed state with at most
+  five iterations per delivery, aligned across references and contributor
+  trial. New canonical team-lead example; README distinguishes sample from
+  tailored output. S-15 wording is language-agnostic everywhere.
+- **First-run usability and release readiness:** two verified release examples
+  (light receptionist cancellations, dark lead status review) with manifests,
+  audit results, and inspected PNGs under `assets/showcase/`; older demo
+  footage labelled v3.2.1. Shipped English review (chrome labels fixed; manga
+  translation sample data kept as domain content). `frames --page-name` for
+  non-first pages now uses the read-only projection. Verified on macOS 27.2,
+  Python 3.15.2, FigCraft 0.18.1 / figcraft-cli 0.10.0, Claude Code and Codex
+  install roots; other harnesses and platforms untested. Full suite green.
+
 ## 3.2.3 — Defect fixes, audit hardening, and layout calibration
 
 - **Terminal daemon state:** removed the `atexit` cleanup in

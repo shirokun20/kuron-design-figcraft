@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Objective render audit for kuron-design-figcraft 3.2.3.
+"""Objective render audit for kuron-design-figcraft 3.3.0.
 
 Numeric evidence replaces "the PNG looks right": canvas utilisation, text
 overflow, child content escaping frame bounds, disabled clipping, connector
-topology, dot semantics, WCAG contrast in **both** themes, descriptive English
+topology, dot semantics, WCAG contrast in **both** themes, descriptive
 labels (S-15), and wrapper-card containment/fit (S-16). Every check cites the
-rule ID it enforces.
+rule ID it enforces. The audit reads document data only; it never verifies
+pixels, so visual review of an exported PNG stays a separate step.
 
 Every top-level frame on every page (``pages[0..N]``) is audited as its own
 board. Traversal, contrast ancestry, and layout checks are scoped to that
@@ -15,7 +16,8 @@ index or name.
 
 Usage: python3 scripts/audit_render.py <file.figcraft> [--screen ID]
        [--page-index N | --page-name NAME]
-Exit 0 = all checks pass; 1 = at least one failure.
+Exit 0 = all checks pass; 1 = at least one failure; 2 = no auditable
+boards (incomplete coverage) or an unusable selector.
 """
 
 import argparse
@@ -38,9 +40,6 @@ SUMMARY: Dict[str, int] = {}
 GENERIC_NAME = re.compile(
     r"^(untitled|frame|rectangle|ellipse|text|group|component|node|layer|"
     r"shape|object|item|section)(\s+\d+)?$", re.IGNORECASE)
-# Typographic punctuation that is safe in English captions (S-15). Other
-# non-ASCII characters still indicate non-English text or mojibake.
-SAFE_TYPOGRAPHY = frozenset("·—–★•…")
 MIN_CARD_DIMENSION = 60.0
 MIN_CARD_FILL = 0.30
 MAX_TREE_NODES = 100000
@@ -207,13 +206,17 @@ def audit_contract_contrast() -> None:
 
 
 def is_descriptive_name(name: Any) -> bool:
-    """Whether a node name or visible caption is a descriptive English label."""
+    """Whether a node name or visible caption is a meaningful label.
+
+    The check is structural, not linguistic: a label is descriptive when it
+    is not a generic placeholder and contains at least one letter in any
+    script. Accented and non-Latin captions therefore pass; the audit never
+    judges which language the project chose.
+    """
     value = str(name or "").strip()
     if not value or GENERIC_NAME.match(value):
         return False
-    if any(ord(char) > 127 and char not in SAFE_TYPOGRAPHY for char in value):
-        return False
-    return any(char.isascii() and char.isalpha() for char in value)
+    return any(char.isalpha() for char in value)
 
 
 def corner_radius(node: Dict[str, Any]) -> float:
@@ -247,7 +250,7 @@ def is_wrapper_card(node: Dict[str, Any]) -> bool:
 
 
 def audit_labels(nodes: Dict[str, Any], screen_id: Any, label: str) -> None:
-    """Rule S-15: every board item needs a descriptive English name/label."""
+    """Rule S-15: every board item needs a descriptive name/label."""
     for node_id in subtree(nodes, screen_id):
         node = nodes.get(node_id)
         if not isinstance(node, dict) or node.get("type") == "page":
@@ -260,8 +263,8 @@ def audit_labels(nodes: Dict[str, Any], screen_id: Any, label: str) -> None:
         if node.get("type") == "text":
             characters = str(node.get("characters") or "").strip()
             # Decorative glyphs ("—", "•") are not labels; only text that
-            # reads as a word needs a descriptive English caption.
-            if any(char.isascii() and char.isalpha() for char in characters) \
+            # reads as a word needs a descriptive caption.
+            if any(char.isalpha() for char in characters) \
                     and not is_descriptive_name(characters):
                 note(label, "S-15", "text %s has a non-descriptive label %r"
                      % (node_id, characters))
@@ -328,6 +331,7 @@ def audit_screen(nodes: Dict[str, Any], screen_id: Any,
                  root_id: Any = None,
                  page_label: Optional[str] = None) -> None:
     """Audit one board on a page, scoped to its root."""
+    SUMMARY["boards"] = SUMMARY.get("boards", 0) + 1
     board_root = root_id if root_id is not None else screen_id
     screen = nodes[str(screen_id)]
     name = screen.get("name", screen_id)
@@ -509,10 +513,17 @@ def resolve_page_ids(document: Dict[str, Any], nodes: Dict[str, Any],
 def audit_file(path: str, screen_id: Optional[str] = None,
                page_index: Optional[int] = None,
                page_name: Optional[str] = None) -> List[str]:
-    """Audit every board on every page of a .figcraft file."""
+    """Audit every board on every page of a .figcraft file.
+
+    ``SUMMARY`` records the audited scope (pages, boards, labels, cards) plus
+    any boards skipped past ``MAX_BOARDS``. An empty scope is reported through
+    explicit coverage notes, never silence: the caller must not claim visual
+    success when nothing was actually audited.
+    """
     FAIL.clear()
     SUMMARY.clear()
-    SUMMARY.update({"labels": 0, "cards": 0})
+    SUMMARY.update({"labels": 0, "cards": 0, "boards": 0, "pages": 0,
+                    "skipped": 0})
     audit_contract_contrast()
     with zipfile.ZipFile(path) as archive:
         with archive.open("document.json") as handle:
@@ -522,6 +533,7 @@ def audit_file(path: str, screen_id: Optional[str] = None,
         audit_screen(nodes, screen_id, root_id=screen_id)
     else:
         for page_id in resolve_page_ids(document, nodes, page_index, page_name):
+            SUMMARY["pages"] += 1
             page = nodes.get(str(page_id), {})
             label = "page '%s'" % page.get("name") if page.get("name") \
                 else "pages[%d]" % page_id
@@ -534,11 +546,31 @@ def audit_file(path: str, screen_id: Optional[str] = None,
                 and nodes[str(child_id)].get("type") == "frame"
             ]
             if not board_ids:
+                note(label, "coverage",
+                     "page has no frame boards to audit — 0 boards covered")
                 continue
+            skipped = len(board_ids) - MAX_BOARDS
+            if skipped > 0:
+                SUMMARY["skipped"] += skipped
+                note(label, "coverage",
+                     "%d board(s) beyond the %d-board audit limit were not "
+                     "audited — coverage is incomplete" % (skipped, MAX_BOARDS))
             audit_board_overlap(nodes, board_ids, label)
             for board_id in board_ids[:MAX_BOARDS]:
                 audit_screen(nodes, board_id, root_id=board_id, page_label=label)
     return FAIL
+
+
+def describe_scope() -> str:
+    """One line stating exactly what the audit covered."""
+    boards = SUMMARY.get("boards", 0)
+    pages = SUMMARY.get("pages", 0)
+    scope = "%d board(s)" % boards
+    if pages:
+        scope += " on %d page(s)" % pages
+    if SUMMARY.get("skipped", 0):
+        scope += " (%d board(s) skipped past the audit limit)" % SUMMARY["skipped"]
+    return scope
 
 
 def main() -> None:
@@ -550,20 +582,34 @@ def main() -> None:
                             help="Audit only this page index (0-based)")
     page_group.add_argument("--page-name", help="Audit only this page name")
     args = parser.parse_args()
-    failures = audit_file(args.file, args.screen,
-                          page_index=args.page_index, page_name=args.page_name)
+    try:
+        failures = audit_file(args.file, args.screen,
+                              page_index=args.page_index,
+                              page_name=args.page_name)
+    except ValueError as exc:
+        # Unknown page selectors fail with the available pages, not a traceback.
+        print("Error: %s" % exc, file=sys.stderr)
+        raise SystemExit(2)
+    if SUMMARY.get("boards", 0) == 0:
+        print("INCOMPLETE: no auditable boards found — %s. This result "
+              "verifies nothing; visual review is still outstanding."
+              % describe_scope())
+        for failure in failures:
+            print(" -", failure)
+        sys.exit(2)
     if failures:
-        print("FAIL:")
+        print("FAIL: %s audited." % describe_scope())
         for failure in failures:
             print(" -", failure)
         sys.exit(1)
-    print("PASS: all screens passed the render audit.")
-    print("  S-15 labels: %d/%d descriptive English names and captions checked."
+    print("PASS: %s passed the document-data audit." % describe_scope())
+    print("  S-15 labels: %d/%d descriptive names and captions checked."
           % (SUMMARY.get("labels", 0) - len([f for f in failures if "S-15" in f]),
              SUMMARY.get("labels", 0)))
     print("  S-16 containment/fit: %d/%d wrapper cards fit their content."
           % (SUMMARY.get("cards", 0) - len([f for f in failures if "S-16" in f]),
              SUMMARY.get("cards", 0)))
+    print("  Document data only: visual review of an exported PNG is separate.")
 
 
 if __name__ == "__main__":

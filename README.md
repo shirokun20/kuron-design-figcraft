@@ -10,17 +10,29 @@ It works with Claude Code, Codex, OpenCode, Cursor, and Orca. It needs no creden
 
 Watch the real v3.2.1 workflow — Generate → Live Terminal → Live Editing → Live Audit & Export:
 
-![kuron-design-figcraft live workflow demo](docs/assets/demo.gif)
+![kuron-design-figcraft live workflow demo (v3.2.1)](docs/assets/demo.gif)
 
-These screens were generated from a single `.figcraft` document. Each board lives on its own page and is exported from that page, much like organising a Figma file.
+### Release examples (v3.3.0)
 
-![02 Screens — the finished music dashboard: navigation, player, collections, and download list](docs/assets/showcase/02_Screens.png)
+Two domain exercises, verified end to end (editable file, audit PASS, inspected PNG):
+
+![Cancellations — receptionist queue: pending, moved, cancelled, and resolved bookings with one Confirm action (light, clean_utility)](assets/showcase/v3.3.0-receptionist-cancellations.png)
+
+![Status Review — lead portfolio: on-track, at-risk, and blocked projects with owners and one export action (dark, bento_modular)](assets/showcase/v3.3.0-lead-status-review.png)
+
+Recipes, manifests, and audit results: `assets/showcase/v3.3.0-receptionist-cancellations.md` and `assets/showcase/v3.3.0-lead-status-review.md`.
+
+### Earlier demo footage (v3.2.1)
+
+These music-dashboard screens were generated from a single `.figcraft` document. Each board lives on its own page and is exported from that page, much like organising a Figma file.
+
+![02 Screens — the finished music dashboard (v3.2.1): navigation, player, collections, and download list](docs/assets/showcase/02_Screens.png)
 
 The finished screen is assembled from reusable pieces built on the two earlier pages:
 
-![00 Foundations — colour roles, type scale, and spacing/radius tokens that every screen follows](docs/assets/showcase/00_Foundations.png)
+![00 Foundations — colour roles, type scale, and spacing/radius tokens that every screen follows (v3.2.1)](docs/assets/showcase/00_Foundations.png)
 
-![01 Components — reusable nav items, buttons, avatars, rows, cards, and a mini player](docs/assets/showcase/01_Components.png)
+![01 Components — reusable nav items, buttons, avatars, rows, cards, and a mini player (v3.2.1)](docs/assets/showcase/01_Components.png)
 
 The order is **Foundations → Components → Screens**: define the tokens once, build the components once, then assemble screens by copying and refining those components.
 
@@ -80,42 +92,71 @@ Full details live in `references/product-designer-2026.md`, `references/style-di
 Run the bundled installer with the skills directory of your harness:
 
 ```bash
-bash install.sh ~/.claude/skills/kuron-design-figcraft
+# Verified roots (Claude Code default; Codex shortcut):
+bash install.sh                    # ~/.claude/skills/kuron-design-figcraft
+bash install.sh --harness codex    # ~/.codex/skills/kuron-design-figcraft
+# Any other location (OpenCode, Cursor, your Orca agent's skills folder):
+bash install.sh ~/.config/opencode/skills/kuron-design-figcraft
+# Preview first without copying anything:
+bash install.sh --dry-run
 ```
 
-`DEST` is the full path of the installed skill directory (for example
-`~/.claude/skills/kuron-design-figcraft`). Typical targets are Claude Code
-(`~/.claude/skills/`), Codex (`~/.codex/skills/`), OpenCode
-(`~/.config/opencode/skills/`), Cursor (`~/.cursor/skills/`), and your Orca
-agent's `skills/` folder. With no argument, `install.sh` uses
-`~/.claude/skills/kuron-design-figcraft`. Use `bash install.sh --help` for
-options and `--dry-run` to preview the target without copying files. You can
-also copy this whole folder into the target skills directory yourself — the
-installer only adds version checks, asset copying, and a test run.
+`DEST` is the full path of the installed skill directory. `--harness` is an
+explicit alternative to `DEST` for the verified roots above; combining them
+is an error. The installer stages the package beside `DEST`, verifies the
+stage (version lock, harness manifest, and a starter smoke generation in an
+isolated temporary project), then promotes it. Your previous installation is
+kept aside until the verified stage promotes, and is restored if anything
+fails — a failed upgrade never leaves a broken skill behind. An existing
+`DEST` that is not recognizable as a skill installation is refused, never
+replaced. The full test suite is a contributor/release command
+(`python3 -m unittest discover -s tests -p 'test_*.py'` from a checkout),
+not part of installation. To upgrade, rerun the same command; to uninstall,
+remove the directory (`rm -rf DEST`). You can also copy this whole folder
+into the target skills directory yourself — the installer only adds the
+staging, checks, and smoke generation. Verified on macOS with Python 3.15
+(standard library only) for the Claude Code and Codex roots; other harnesses
+and platforms follow the same layout but are untested. PNG rendering needs
+the FigCraft app — set `FIGCRAFT_APP` if it is not at the default macOS
+path (see Troubleshooting).
 
 ### Build a design from scratch
 
-Run these commands from the package root (or the installed skill folder):
+Run these commands from your project, with `SKILL` pointing at the installed
+skill folder:
 
 ```bash
-# 1. Put a DESIGN.md in your project: copy the valid starter, then edit its JSON block.
-#    The starter passes json.loads() + validate() on first run.
-cp references/DESIGN.md ./DESIGN.md
+SKILL=~/.claude/skills/kuron-design-figcraft  # or your Codex/custom DEST
+
+# 1. Put a DESIGN.md in your project: create it from the valid starter, then
+#    edit its JSON block. The starter passes json.loads() + validate() on
+#    first run, and init never overwrites an existing contract.
+python3 "$SKILL/scripts/init_design.py"
 #    choose style_direction, map action-primary/data-technical, set a11y and states
+#    (to copy by hand instead: cp $SKILL/references/DESIGN.md ./DESIGN.md)
 
 # 2. Generate a design and a first preview PNG.
-python3 scripts/quick_design.py "three-page design system" -p three-pages -o out/system.figcraft
-python3 scripts/quick_design.py "Project dashboard" -o out/workbench.figcraft --preview
+python3 "$SKILL/scripts/quick_design.py" "three-page design system" -p three-pages -o out/system.figcraft --preview --page-name 02_Screens
+python3 "$SKILL/scripts/quick_design.py" "Project dashboard" -p dashboard -o out/workbench.figcraft --preview
 #    generate a single artifact instead: --generate components | screen | form
 
 # 3. Open a live session, discover real node IDs, edit, and export PNGs.
-python3 scripts/agent_terminal.py --port 9880 start --file out/workbench.figcraft
-python3 scripts/agent_terminal.py --port 9880 frames
-python3 scripts/agent_terminal.py --port 9880 export-all -o out/previews/ --scale 2
-python3 scripts/agent_terminal.py --port 9880 stop
+python3 "$SKILL/scripts/agent_terminal.py" --port 9880 start --file out/workbench.figcraft
+python3 "$SKILL/scripts/agent_terminal.py" --port 9880 frames
+python3 "$SKILL/scripts/agent_terminal.py" --port 9880 export-all -o out/previews/ --scale 2
+python3 "$SKILL/scripts/agent_terminal.py" --port 9880 stop
 
-# 4. Audit the render and run the test suite.
-python3 scripts/audit_render.py out/workbench.figcraft
+# 4. Audit the render.
+python3 "$SKILL/scripts/audit_render.py" out/workbench.figcraft
+
+### Sample output vs tailored output
+
+The commands above produce **sample output**: valid structure, placeholder
+projects, and fallback labels that prove the route works. A tailored result
+carries the project's domain — its screens, vocabulary, representative data,
+and states, written into `DESIGN.md` before building. Ship the tailored
+version, not the sample: replace every placeholder, re-run the audit, and
+open the exported PNG before claiming the design matches the brief.
 ```
 
 `--port` is a global option and must come before the subcommand; `9880` is only a default. Set `FIGCRAFT_APP` for a non-default app binary, `FIGCRAFT_DESIGN` for the working file, and `FIGCRAFT_DESIGN_MANIFEST` if your `DESIGN.md` lives somewhere unusual. `watch` does not modify the source `.figcraft`: it soft-reloads the live session and writes exported PNGs to the output folder. `frames --json` is a deprecated compatibility no-op — the command already prints JSON.
@@ -128,10 +169,10 @@ python3 scripts/audit_render.py out/workbench.figcraft
 |---|---|
 | `SKILL.md` | Short entry point with the rules the AI agent follows, plus version metadata |
 | `references/` | Detailed specifications: the `DESIGN.md` template, token layers, style directions, layout rules, and live-editing workflow |
-| `scripts/` | Python toolkit: generator, builders, live terminal bridge, render auditor, and design-contract resolver |
+| `scripts/` | Python toolkit: generator, builders, live terminal bridge, render auditor, design-contract resolver, and project initializer |
 | `tests/` | Standard-library tests covering builders, contracts, layout, multi-page saves, fail-closed discovery, and package hygiene |
 
-Other files at the root: `DESIGN.md` (this package's own preset), `install.sh`, `CHANGELOG.md`, `CONTRIBUTING.md` (maintainer workflow), `VERSION`, `LICENSE`, and the showcase PNGs under `docs/assets/showcase/`.
+Other files at the root: `DESIGN.md` (this package's own preset), `install.sh`, `CHANGELOG.md`, `CONTRIBUTING.md` (maintainer workflow), `VERSION`, `LICENSE`, and release examples under `assets/showcase/` and earlier showcase PNGs under `docs/assets/showcase/`.
 
 ---
 

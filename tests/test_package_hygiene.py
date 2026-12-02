@@ -28,12 +28,61 @@ SKIP_DIRS = {".git", "__pycache__", ".venv", "venv", ".idea", ".vscode"}
 TEXT_SUFFIXES = {".py", ".md", ".css", ".sh", ".txt", ".json", ".yml", ".yaml", ""}
 
 
+def gitignore_rules():
+    """Parse the repo .gitignore into matchable rules (no negations used)."""
+    rules = []
+    ignore_file = os.path.join(ROOT, ".gitignore")
+    if not os.path.isfile(ignore_file):
+        return rules
+    with open(ignore_file, encoding="utf-8") as handle:
+        for line in handle:
+            line = line.strip()
+            if not line or line.startswith("#") or line.startswith("!"):
+                continue
+            rules.append(line)
+    return rules
+
+
+GITIGNORE_RULES = gitignore_rules()
+
+
+def is_ignored(rel):
+    """Whether a repo-relative path is ignored build output or local docs.
+
+    ``/docs/`` is local-only scratch by repo policy, except ``docs/assets/``
+    which the installer ships — shipped assets stay covered by the scan.
+    """
+    if rel == "docs" or rel.startswith("docs" + os.sep):
+        rest = rel[4:].lstrip(os.sep)
+        if not (rest == "assets" or rest.startswith("assets" + os.sep)):
+            return True
+    import fnmatch
+    parts = rel.split(os.sep)
+    for rule in GITIGNORE_RULES:
+        anchored = rule.startswith("/")
+        body = rule.strip("/")
+        if rule.endswith("/"):
+            if anchored:
+                if parts and parts[0] == body:
+                    return True
+            elif body in parts:
+                return True
+        elif anchored:
+            if fnmatch.fnmatchcase(rel, body):
+                return True
+        elif fnmatch.fnmatchcase(os.path.basename(rel), body):
+            return True
+    return False
+
+
 def iter_package_files():
     for dirpath, dirnames, filenames in os.walk(ROOT):
         dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
         for name in filenames:
             path = os.path.join(dirpath, name)
             if os.path.splitext(name)[1].lower() not in TEXT_SUFFIXES:
+                continue
+            if is_ignored(os.path.relpath(path, ROOT)):
                 continue
             yield path
 
@@ -85,7 +134,7 @@ class HygieneTests(unittest.TestCase):
         harness_match = re.search(r'^HARNESS_VERSION\s*=\s*["\']([^"\']+)',
                                   read_text(HARNESS), re.M)
         harness_version = harness_match.group(1) if harness_match else None
-        self.assertEqual(version, "3.2.3")
+        self.assertEqual(version, "3.3.0")
         self.assertEqual(skill_version, version)
         self.assertEqual(harness_version, version)
 
